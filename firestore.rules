@@ -1,0 +1,187 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Helper functions ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function hasProfile() {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function me() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isDonor() {
+      return hasProfile() && me().role == 'donor';
+    }
+
+    function isNgo() {
+      return hasProfile()
+        && me().role == 'ngo'
+        && exists(/databases/$(database)/documents/approvals/$(request.auth.uid))
+        && get(/databases/$(database)/documents/approvals/$(request.auth.uid)).data.status == 'approved';
+    }
+
+    function nonEmptyText(v, max) {
+      return v is string && v.size() > 0 && v.size() <= max;
+    }
+
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    function validFood(d) {
+      return nonEmptyText(d.food, 80)
+        && nonEmptyText(d.addr, 200)
+        && d.foodType in ['veg', 'non-veg']
+        && d.qty is int && d.qty >= 1 && d.qty <= 1000
+        && d.cookedAt is timestamp
+        && d.cookedAt <= request.time
+        && d.cookedAt >= request.time - duration.value(72, 'h')
+        && d.exp is timestamp
+        && d.exp > request.time
+        && d.exp > d.cookedAt
+        && d.exp <= request.time + duration.value(72, 'h');
+    }
+
+    // ---------- Users (immutable role) ----------
+    match /users/{uid} {
+      allow get: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasAll(['name', 'role', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['name', 'role', 'createdAt'])
+        && nonEmptyText(request.resource.data.name, 60)
+        && request.resource.data.role in ['donor', 'ngo']
+        && request.resource.data.createdAt == request.time;
+      // No update or delete: role cannot be changed, nobody can become admin.
+    }
+
+    // ---------- Admins (created manually in Firebase Console) ----------
+    match /admins/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      // No list, create, update, or delete from client apps.
+    }
+
+    // ---------- NGO approvals (managed only by admins) ----------
+    match /approvals/{uid} {
+      allow get: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasAll(['status', 'reviewedBy', 'reviewedAt'])
+        && request.resource.data.keys().hasOnly(['status', 'reviewedBy', 'reviewedAt'])
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.reviewedBy == request.auth.uid
+        && request.resource.data.reviewedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(uid))
+        && get(/databases/$(database)/documents/users/$(uid)).data.role == 'ngo';
+      // No delete: keep review audit trail.
+    }
+
+    // ---------- Donations ----------
+    match /donations/{id} {
+      allow read: if isDonor() || isNgo() || isAdmin();
+
+      // Donor creates a new available post + matching contact doc in the same batch
+      allow create: if isDonor()
+        && request.resource.data.keys().hasAll([
+          'donorId', 'name', 'food', 'foodType', 'qty', 'cookedAt',
+          'addr', 'exp', 'status', 'claimedBy', 'by', 'created'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'donorId', 'name', 'food', 'foodType', 'qty', 'cookedAt',
+          'addr', 'exp', 'status', 'claimedBy', 'by', 'created'
+        ])
+        && request.resource.data.donorId == request.auth.uid
+        && request.resource.data.name == me().name
+        && request.resource.data.status == 'available'
+        && request.resource.data.claimedBy == ''
+        && request.resource.data.by == ''
+        && request.resource.data.created == request.time
+        && validFood(request.resource.data)
+        && existsAfter(/databases/$(database)/documents/contacts/$(id));
+
+      // Donor edits own unclaimed post
+      allow update: if isDonor()
+        && resource.data.donorId == request.auth.uid
+        && resource.data.status == 'available'
+        && changed().hasOnly(['food', 'foodType', 'qty', 'cookedAt', 'addr', 'exp'])
+        && validFood(request.resource.data);
+
+      // Donor cancels own unclaimed post
+      allow update: if isDonor()
+        && resource.data.donorId == request.auth.uid
+        && resource.data.status == 'available'
+        && changed().hasAll(['status', 'cancelledAt'])
+        && changed().hasOnly(['status', 'cancelledAt'])
+        && request.resource.data.status == 'cancelled'
+        && request.resource.data.cancelledAt == request.time;
+
+      // Approved NGO claims an available, unexpired post
+      allow update: if isNgo()
+        && resource.data.status == 'available'
+        && resource.data.exp > request.time
+        && changed().hasAll(['status', 'claimedBy', 'by'])
+        && changed().hasOnly(['status', 'claimedBy', 'by'])
+        && request.resource.data.status == 'claimed'
+        && request.resource.data.claimedBy == request.auth.uid
+        && request.resource.data.by == me().name;
+
+      // Claiming NGO releases a claim before pickup
+      allow update: if isNgo()
+        && resource.data.status == 'claimed'
+        && resource.data.claimedBy == request.auth.uid
+        && changed().hasAll(['status', 'claimedBy', 'by'])
+        && changed().hasOnly(['status', 'claimedBy', 'by'])
+        && request.resource.data.status == 'available'
+        && request.resource.data.claimedBy == ''
+        && request.resource.data.by == '';
+
+      // Claiming NGO marks food as picked up
+      allow update: if isNgo()
+        && resource.data.status == 'claimed'
+        && resource.data.claimedBy == request.auth.uid
+        && changed().hasAll(['status', 'pickedAt'])
+        && changed().hasOnly(['status', 'pickedAt'])
+        && request.resource.data.status == 'picked'
+        && request.resource.data.pickedAt == request.time;
+
+      // No delete: keep history and impact stats accurate.
+    }
+
+    // ---------- Private donor phone numbers ----------
+    match /contacts/{id} {
+      allow get: if signedIn() && (
+        resource.data.donorId == request.auth.uid
+        || (isNgo()
+          && exists(/databases/$(database)/documents/donations/$(id))
+          && get(/databases/$(database)/documents/donations/$(id)).data.claimedBy == request.auth.uid
+          && get(/databases/$(database)/documents/donations/$(id)).data.status in ['claimed', 'picked'])
+      );
+      allow create, update: if isDonor()
+        && request.resource.data.keys().hasAll(['donorId', 'phone'])
+        && request.resource.data.keys().hasOnly(['donorId', 'phone'])
+        && request.resource.data.donorId == request.auth.uid
+        && request.resource.data.phone is string
+        && request.resource.data.phone.matches('[0-9]{10,15}')
+        && existsAfter(/databases/$(database)/documents/donations/$(id))
+        && getAfter(/databases/$(database)/documents/donations/$(id)).data.donorId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/donations/$(id)).data.status == 'available';
+      // No list or delete.
+    }
+
+    // ---------- Default deny ----------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

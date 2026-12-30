@@ -1,0 +1,16 @@
+{
+  "name": "foodbridge-v2",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "FoodBridge v2 – Surplus food rescue web app (HTML/CSS/vanilla JS + Firebase Spark plan)",
+  "scripts": {
+    "test:rules": "firebase emulators:exec --only firestore \"node --test firestore.rules.test.js\"",
+    "emulate": "firebase emulators:start --only auth,firestore,hosting",
+    "serve": "npx --yes serve ."
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^3.0.4",
+    "firebase": "^10.12.2"
+  }
+}

@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>FoodBridge – Food Rescue</title>
+  <meta name="description" content="Connect surplus food donors with approved NGOs and volunteers before food spoils.">
+  <meta name="theme-color" content="#0f4d31">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="FoodBridge">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <div class="brand">
+        <img src="./icons/icon.svg" alt="" class="brand-icon" width="38" height="38">
+        <div>
+          <h1 data-i18n="appName">FoodBridge</h1>
+          <p class="tagline" data-i18n="tagline">Save surplus food. Feed people in time.</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="installBtn" class="hbtn hbtn-sun" hidden data-i18n="installApp">Install app</button>
+        <button type="button" id="langBtn" class="hbtn" aria-label="Switch language">ಕನ್ನಡ</button>
+        <button type="button" id="themeBtn" class="hbtn" aria-label="Toggle dark mode" data-i18n-aria="themeToggle">🌙</button>
+        <button type="button" id="logout" class="hbtn" hidden data-i18n="signOut">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Live / offline status banner -->
+    <div id="netBanner" class="net-banner" role="status" aria-live="polite" hidden>
+      <span id="netText"></span>
+      <button type="button" id="retryConn" class="btn btn-sm ghost" hidden data-i18n="retry">Retry</button>
+    </div>
+
+    <!-- Loading screen -->
+    <section id="loading" class="panel state-box" aria-live="polite">
+      <div class="spinner" aria-hidden="true"></div>
+      <p data-i18n="loading">Loading FoodBridge…</p>
+    </section>
+
+    <!-- Login screen -->
+    <section id="login" class="panel hero" hidden>
+      <img src="./icons/icon.svg" alt="" class="hero-icon" width="64" height="64">
+      <h2 data-i18n="loginTitle">Welcome to FoodBridge</h2>
+      <p class="muted" data-i18n="loginBody">Sign in with Google to donate surplus food from canteens, hostels, or events — or claim food as an approved NGO.</p>
+      <form id="emailForm" class="auth-form" novalidate>
+        <label for="authEmail" data-i18n="emailLabel">Email address</label>
+        <input id="authEmail" type="email" autocomplete="email" required data-i18n-placeholder="emailPlaceholder" placeholder="you@example.com">
+
+        <label for="authPass" data-i18n="passwordLabel">Password (min 6 characters)</label>
+        <input id="authPass" type="password" autocomplete="current-password" minlength="6" required data-i18n-placeholder="passwordPlaceholder" placeholder="Enter password">
+
+        <div class="auth-btns">
+          <button type="submit" id="emailSignIn" class="btn" data-i18n="emailSignInBtn">Sign in with Email</button>
+          <button type="button" id="emailSignUp" class="btn ghost" data-i18n="emailSignUpBtn">Create account</button>
+        </div>
+      </form>
+
+      <div class="auth-divider"><span data-i18n="orDivider">or</span></div>
+
+      <button type="button" id="google" class="btn btn-lg btn-sun">
+        <span aria-hidden="true">G</span>
+        <span data-i18n="signInGoogle">Sign in with Google</span>
+      </button>
+      <div class="demo-entry">
+        <button type="button" id="demoBtn" class="btn ghost" data-i18n="tryDemoBtn">Explore Demo (no login needed)</button>
+        <p class="muted demo-hint" data-i18n="demoNote">Uses sample data in your browser only — real Firestore stays protected.</p>
+      </div>
+      <p class="privacy-note" data-i18n="loginPrivacy">Phone numbers stay private and are shared only between the donor and the NGO that claims the food.</p>
+    </section>
+
+    <!-- First-time role setup -->
+    <section id="setup" class="panel" hidden>
+      <h2 data-i18n="setupTitle">Complete your profile</h2>
+      <p class="muted" data-i18n="setupBody">Choose your role carefully. For security, roles cannot be changed later.</p>
+      <label for="pName" data-i18n="nameLabel">Name or organization</label>
+      <input id="pName" type="text" maxlength="60" autocomplete="name" data-i18n-placeholder="namePlaceholder" placeholder="e.g. Sai Canteen or Hope Foundation">
+
+      <label for="pRole" data-i18n="roleLabel">Your role</label>
+      <select id="pRole">
+        <option value="donor" data-i18n="roleDonor">Donor (canteen, hostel, event hall)</option>
+        <option value="ngo" data-i18n="roleNgo">NGO / volunteer (needs admin approval)</option>
+      </select>
+
+      <div class="form-actions">
+        <button type="button" id="saveProfile" class="btn" data-i18n="saveProfile">Save profile</button>
+      </div>
+    </section>
+
+    <!-- NGO pending / rejected approval screen -->
+    <section id="pending" class="panel state-box" hidden>
+      <div id="pendingIcon" class="state-emoji" aria-hidden="true">⏳</div>
+      <h2 id="pendingTitle" data-i18n="pendingTitle">Waiting for admin approval</h2>
+      <p id="pendingBody" class="muted" data-i18n="pendingBody">Your NGO account is registered and waiting for review. Share this User ID with the FoodBridge admin if needed:</p>
+      <div class="uid-box">
+        <span class="uid-label" data-i18n="yourUid">Your User ID</span>
+        <code id="uid"></code>
+        <button type="button" id="copyUid" class="btn btn-sm ghost" data-i18n="copyUid">Copy ID</button>
+      </div>
+      <div class="form-actions center">
+        <button type="button" id="checkStatus" class="btn" data-i18n="checkAgain">Check status again</button>
+      </div>
+    </section>
+
+    <!-- Main authenticated app -->
+    <div id="app" hidden>
+      <!-- Interactive Demo Mode switcher bar -->
+      <div id="demoBar" class="demo-bar" hidden>
+        <span class="demo-label" data-i18n="demoBanner">Demo Mode — sample data only (no real login)</span>
+        <div class="demo-controls">
+          <button type="button" class="btn btn-sm" data-demo-role="donor" data-i18n="demoRoleDonor">Donor</button>
+          <button type="button" class="btn btn-sm ghost" data-demo-role="ngo" data-i18n="demoRoleNgo">NGO</button>
+          <button type="button" class="btn btn-sm ghost" data-demo-role="admin" data-i18n="demoRoleAdmin">Admin</button>
+          <button type="button" id="exitDemo" class="btn btn-sm danger" data-i18n="exitDemo">Exit demo</button>
+        </div>
+      </div>
+
+      <div class="user-strip">
+        <span id="userBadge" class="user-badge"></span>
+      </div>
+
+      <nav class="tabs" aria-label="Primary navigation">
+        <button type="button" class="tab on" data-t="home" id="homeTab" aria-pressed="true" data-i18n="tabNgoHome">Find food</button>
+        <button type="button" class="tab" data-t="history" id="historyTab" aria-pressed="false" data-i18n="tabHistory">History</button>
+        <button type="button" class="tab" data-t="impact" id="impactTab" aria-pressed="false" data-i18n="tabImpact">Impact</button>
+        <button type="button" class="tab" data-t="admin" id="adminTab" aria-pressed="false" hidden data-i18n="tabAdmin">Admin</button>
+      </nav>
+
+      <!-- HOME TAB -->
+      <section id="home" role="tabpanel">
+        <!-- Donor post / edit form -->
+        <form id="form" class="panel" hidden novalidate>
+          <h2 id="formTitle" data-i18n="postTitle">Post surplus food</h2>
+
+          <label for="food" data-i18n="foodLabel">Food item</label>
+          <input id="food" type="text" maxlength="80" required data-i18n-placeholder="foodPlaceholder" placeholder="e.g. Veg biryani, chapati & dal">
+
+          <div class="row">
+            <div>
+              <label for="foodType" data-i18n="foodTypeLabel">Food type</label>
+              <select id="foodType" required>
+                <option value="veg" data-i18n="veg">Veg</option>
+                <option value="non-veg" data-i18n="nonVeg">Non-veg</option>
+              </select>
+            </div>
+            <div>
+              <label for="qty" data-i18n="qtyLabel">Number of meals (1–1000)</label>
+              <input id="qty" type="number" min="1" max="1000" step="1" required placeholder="40">
+            </div>
+          </div>
+
+          <div class="row">
+            <div>
+              <label for="cookedAt" data-i18n="cookedAtLabel">Cooked at</label>
+              <input id="cookedAt" type="datetime-local" required>
+            </div>
+            <div>
+              <label for="hrs" data-i18n="hrsLabel">Stays good for (hours, max 72)</label>
+              <input id="hrs" type="number" min="0.1" max="72" step="0.1" required placeholder="3">
+            </div>
+          </div>
+
+          <label for="addr" data-i18n="addrLabel">Pickup address</label>
+          <input id="addr" type="text" maxlength="200" required data-i18n-placeholder="addrPlaceholder" placeholder="Building, street, landmark">
+
+          <label for="phone" data-i18n="phoneLabel">Contact phone (10–15 digits)</label>
+          <input id="phone" type="tel" inputmode="numeric" pattern="[0-9]{10,15}" maxlength="15" required data-i18n-placeholder="phonePlaceholder" placeholder="919876543210">
+
+          <div class="form-actions">
+            <button type="submit" id="submit" class="btn" data-i18n="postBtn">Post donation</button>
+            <button type="button" id="cancel" class="btn ghost" hidden data-i18n="cancelEditBtn">Cancel edit</button>
+          </div>
+        </form>
+
+        <!-- Search and filters -->
+        <div class="filters panel-soft">
+          <div class="filter-item filter-search">
+            <label for="search" data-i18n="searchLabel">Search</label>
+            <input id="search" type="search" data-i18n-placeholder="searchPlaceholder" placeholder="Search food, donor, or area…">
+          </div>
+          <div class="filter-item">
+            <label for="fType" data-i18n="foodTypeFilterLabel">Type</label>
+            <select id="fType">
+              <option value="" data-i18n="allTypes">All types</option>
+              <option value="veg" data-i18n="veg">Veg</option>
+              <option value="non-veg" data-i18n="nonVeg">Non-veg</option>
+            </select>
+          </div>
+          <div class="filter-item">
+            <label for="fStatus" data-i18n="statusFilterLabel">Status</label>
+            <select id="fStatus">
+              <option value="" data-i18n="allStatuses">All statuses</option>
+              <option value="available" data-i18n="stAvailable">Available</option>
+              <option value="claimed" data-i18n="stClaimed">Claimed</option>
+              <option value="picked" data-i18n="stPicked">Picked up</option>
+              <option value="expired" data-i18n="stExpired">Expired</option>
+              <option value="cancelled" data-i18n="stCancelled">Cancelled</option>
+            </select>
+          </div>
+          <div class="filter-item">
+            <label for="fUrgency" data-i18n="urgencyFilterLabel">Urgency</label>
+            <select id="fUrgency">
+              <option value="" data-i18n="anyTime">Any time left</option>
+              <option value="60" data-i18n="under1h">Under 1 hour</option>
+              <option value="180" data-i18n="under3h">Under 3 hours</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="list" aria-live="polite"></div>
+      </section>
+
+      <!-- HISTORY TAB -->
+      <section id="history" role="tabpanel" hidden>
+        <div class="panel-head">
+          <div>
+            <h2 id="historyTitle" data-i18n="historyTitleDonor">Your donation history</h2>
+            <p class="muted" data-i18n="historySub">Track every post, claim, pickup, and cancellation.</p>
+          </div>
+          <select id="hFilter" class="inline-select" aria-label="Filter history">
+            <option value="" data-i18n="filterAll">All</option>
+            <option value="picked" data-i18n="stPicked">Picked up</option>
+            <option value="claimed" data-i18n="stClaimed">Claimed</option>
+            <option value="available" data-i18n="stAvailable">Available</option>
+            <option value="expired" data-i18n="stExpired">Expired</option>
+            <option value="cancelled" data-i18n="stCancelled">Cancelled</option>
+          </select>
+        </div>
+        <div id="historyList"></div>
+      </section>
+
+      <!-- IMPACT TAB -->
+      <section id="impact" role="tabpanel" hidden>
+        <h2 class="section-title" data-i18n="impactTitle">Community impact</h2>
+        <div class="stats">
+          <div class="stat-card">
+            <b id="s1">0</b>
+            <span data-i18n="statRescued">Meals rescued</span>
+          </div>
+          <div class="stat-card">
+            <b id="s2">0</b>
+            <span data-i18n="statCompleted">Donations completed</span>
+          </div>
+          <div class="stat-card">
+            <b id="s3">0</b>
+            <span data-i18n="statActive">Active / waiting</span>
+          </div>
+          <div class="stat-card stat-bad">
+            <b id="s4">0</b>
+            <span data-i18n="statExpired">Meals expired</span>
+          </div>
+        </div>
+
+        <div class="panel chart-panel">
+          <h3 data-i18n="chartTitle">Meals rescued per week</h3>
+          <p class="muted" data-i18n="chartSub">Last 8 weeks based on completed pickups.</p>
+          <div id="weeklyChart" class="chart-wrap"></div>
+        </div>
+      </section>
+
+      <!-- ADMIN TAB -->
+      <section id="admin" role="tabpanel" hidden>
+        <div class="panel-head">
+          <div>
+            <h2 data-i18n="adminTitle">NGO approvals</h2>
+            <p class="muted" data-i18n="adminSub">Approve or reject registered NGOs. Only approved NGOs can claim food and view donor phone numbers.</p>
+          </div>
+          <span id="adminPendingBadge" class="pill pill-sun"></span>
+        </div>
+        <p class="admin-note muted" data-i18n="adminOnlyNote">Admin access is controlled manually through the admins collection in Firebase Console.</p>
+        <div id="adminList" aria-live="polite"></div>
+      </section>
+    </div>
+  </main>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

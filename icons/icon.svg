@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="108" fill="#0f4d31"/>
+  <rect x="0" y="424" width="512" height="88" rx="0" fill="#f4b400" opacity="0.95"/>
+  <rect width="512" height="512" rx="108" fill="none" stroke="#f4b400" stroke-width="18"/>
+  <!-- Sharing bowl -->
+  <path d="M120 272h272c-12 72-68 118-136 118s-124-46-136-118z" fill="#ffffff"/>
+  <rect x="108" y="254" width="296" height="24" rx="12" fill="#e6f4ea"/>
+  <!-- Leaf rising from bowl -->
+  <path d="M256 244c-64-12-104-68-88-136 68-8 124 32 132 96 4 28-14 46-44 40z" fill="#5fd194"/>
+  <path d="M262 244c40-26 78-44 106-38-14 34-46 56-90 54z" fill="#f4b400"/>
+  <path d="M256 246c-4-44-22-82-56-108" stroke="#0f4d31" stroke-width="10" stroke-linecap="round" fill="none"/>
+</svg>
